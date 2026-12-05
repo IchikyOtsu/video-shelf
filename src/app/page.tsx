@@ -1,4 +1,5 @@
 "use client";
+import { FocusGuard } from "./components/focus-guard";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { itemOpening, safeMediaUrl } from "@/lib/item-opening";
@@ -58,7 +59,9 @@ function ItemGrid({ items, selected, playingId, changing, onSelect, onOpen, onSo
   return <div className="video-grid">{items.map(item => <ItemCard key={item.id} item={item} selected={selected.has(item.id)} active={playingId === item.id} changing={changing} onSelect={onSelect} onOpen={onOpen} onSource={onSource} onSave={onSave} onSeen={onSeen} />)}</div>;
 }
 
-export default function Home() {
+export default function Home() { return <FocusGuard><Library /></FocusGuard>; }
+
+function Library() {
   const [user, setUser] = useState<User | null>();
   const [accountRevision, setAccountRevision] = useState(0);
   const [sources, setSources] = useState<Source[]>([]);

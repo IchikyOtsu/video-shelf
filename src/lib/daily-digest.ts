@@ -1,5 +1,5 @@
 export type DigestItem = { id: string; sourceId: string; sourceName: string; title: string; url: string; mediaType: string; publishedAt: string | null };
-export type Digest = { runId: string; userId: string; recipient: string; itemCount: number; payload: DigestItem[]; message: DigestMessage | null; firstAttemptAt: string | Date | null };
+export type Digest = { dueAt?: string | Date | null; runId: string; userId: string; recipient: string; itemCount: number; payload: DigestItem[]; message: DigestMessage | null; firstAttemptAt: string | Date | null };
 export type DigestMessage = { from: string; to: string; subject: string; html: string; text: string };
 export const DIGEST_ITEM_LIMIT = 20;
 export const DIGEST_RETRY_WINDOW_MS = 23 * 60 * 60_000;

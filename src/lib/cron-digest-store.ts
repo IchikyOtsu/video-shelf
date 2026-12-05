@@ -1,3 +1,4 @@
+import { blocked, type FocusState } from "./focus";
 import { sql, type SQL } from "drizzle-orm";
 import type { SourceSyncInput } from "./sources";
 import type { SyncSummary } from "./source-sync-batch";
@@ -47,13 +48,25 @@ export function createCronDigestStore(query: DigestQuery) {
             count(*) over (partition by user_id) as total
           from cron_run_items i where i.run_id in (select id from active)
         ), captured as (
-          insert into cron_digests (run_id, user_id, recipient, item_count, payload)
-          select ${runId}, r.user_id, u.email, max(r.total)::int,
+          insert into cron_digests (run_id, user_id, recipient, due_at, item_count, payload)
+          select ${runId}, r.user_id, u.email, coalesce(slot.due, case when (s.delivery->>'hold')::boolean then now() end), max(r.total)::int,
             jsonb_agg(jsonb_build_object('id', r.item_id, 'sourceId', r.source_id, 'sourceName', r.source_name,
               'title', r.title, 'url', r.url, 'mediaType', r.media_type, 'publishedAt', r.published_at) order by r.position)
           from ranked r join users u on u.id = r.user_id left join digest_preferences p on p.user_id = u.id
+          left join schedules s on s.user_id = u.id
+          left join lateral (
+            select min((d.local_day + t.clock::time) at time zone (s.delivery->>'zone')) as due
+            from (select ((now() at time zone (s.delivery->>'zone'))::date + n) as local_day from generate_series(0,7) n) d
+            cross join lateral (select nullif(s.delivery->'times'->>((extract(isodow from d.local_day)::int)-1),'') as clock) t
+            where (s.delivery->>'scheduled')::boolean and ((d.local_day + t.clock::time) at time zone (s.delivery->>'zone')) >= now()
+          ) slot on true
           where r.position <= 20 and coalesce(p.enabled, true)
-          group by r.user_id, u.email on conflict (run_id, user_id) do nothing returning user_id
+          group by r.user_id, u.email, slot.due, s.delivery
+          on conflict (user_id, due_at) do update set
+            item_count = cron_digests.item_count + excluded.item_count,
+            payload = (select jsonb_agg(entry order by ord) from jsonb_array_elements(cron_digests.payload || excluded.payload) with ordinality x(entry, ord) where ord <= 20)
+          where cron_digests.status = 'pending' and cron_digests.first_attempt_at is null
+          returning user_id
         ) update cron_runs set phase = 'ready', summary = summary || jsonb_build_object(
           'synced', (select count(*) from cron_run_sources where run_id = ${runId} and status = 'synced'),
           'failed', (select count(*) from cron_run_sources where run_id = ${runId} and status = 'failed'),
@@ -68,9 +81,11 @@ export function createCronDigestStore(query: DigestQuery) {
       // An opt-out also cancels a previously queued, unsent digest.
       await query(sql`update cron_digests d set status = 'suppressed' where d.run_id = ${runId} and d.status in ('pending','failed','sending')
         and exists (select 1 from digest_preferences p where p.user_id = d.user_id and not p.enabled)`);
-      return query<Digest & Record<string, unknown>>(sql`select run_id as "runId", user_id as "userId", recipient,
-        item_count as "itemCount", payload, message, first_attempt_at as "firstAttemptAt" from cron_digests
-        where run_id = ${runId} and status in ('pending','failed','sending') order by user_id`);
+      const rows = await query<Digest & { held: boolean; focus: FocusState | null }>(sql`select run_id as "runId", d.user_id as "userId", recipient,
+        item_count as "itemCount", payload, message, first_attempt_at as "firstAttemptAt", due_at as "dueAt", (s.delivery->>'hold')::boolean as held, s.focus
+        from cron_digests d left join schedules s on s.user_id = d.user_id
+        where (due_at is null or due_at <= now()) and run_id = ${runId} and status in ('pending','failed','sending') order by d.user_id`);
+      return rows.filter(row => !row.held || !row.focus || !blocked(row.focus, Date.now()));
     },
     async claimDigest(digest: Digest, token: string, message: DigestMessage): Promise<Digest | null> {
       const rows = await query<Digest & Record<string, unknown>>(sql`update cron_digests d set status = 'sending', lease_token = ${token},

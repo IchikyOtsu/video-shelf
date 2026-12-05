@@ -38,16 +38,24 @@ export const cronRunItems = pgTable("cron_run_items", {
 export const cronDigests = pgTable("cron_digests", {
   runId: text("run_id").references(() => cronRuns.id, { onDelete: "cascade" }).notNull(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  dueAt: timestamp("due_at", { withTimezone: true }),
   recipient: text("recipient").notNull(), itemCount: integer("item_count").notNull(),
   payload: jsonb("payload").notNull(), message: jsonb("message"),
   status: text("status").notNull().default("pending"), leaseToken: text("lease_token"),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   firstAttemptAt: timestamp("first_attempt_at", { withTimezone: true }), sentAt: timestamp("sent_at", { withTimezone: true }),
   providerStatus: integer("provider_status"), errorCategory: text("error_category"),
-}, t => [primaryKey({ columns: [t.runId, t.userId] })]);
+}, t => [primaryKey({ columns: [t.runId, t.userId] }), uniqueIndex("digest_user_slot").on(t.userId, t.dueAt)]);
 
 export const articleDocuments = pgTable("article_documents", {
   itemId: uuid("item_id").references(() => items.id, { onDelete:"cascade" }).primaryKey(),
   html: text("html"), fetchedAt: timestamp("fetched_at", { withTimezone:true }),
   leaseUntil: timestamp("lease_until", { withTimezone:true }), retryAfter: timestamp("retry_after", { withTimezone:true }),
+});
+
+export const schedules = pgTable("schedules", {
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).primaryKey(),
+  focus: jsonb("focus").$type<import("../lib/focus").FocusState>(),
+  delivery: jsonb("delivery").$type<import("../lib/focus").Delivery>(),
+  revision: integer("revision").notNull().default(0),
 });

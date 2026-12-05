@@ -21,7 +21,7 @@ test("reselecting the current view, media type and sort never leaves the feed lo
   },PlayerState:{ ENDED:0,PLAYING:1,PAUSED:2 } } });
   let itemRequests = 0;
   t.mock.method(globalThis,"fetch",async (url: string) => {
-    const data = url.includes("/auth/me") ? { user:{ id:"test",email:"test@example.test",name:null } } : url.includes("/sources") ? { sources:[] } : url.includes("/cron") ? {} : { items:[item],total:1,nextOffset:null,counts:{ inbox:1,all:1,saved:0,archive:0 } };
+    const data = url.includes("/account/schedule") ? { focus:{ active:{ enabled:false },pending:null,appliesAt:null },serverNow:Date.now() } : url.includes("/auth/me") ? { user:{ id:"test",email:"test@example.test",name:null } } : url.includes("/sources") ? { sources:[] } : url.includes("/cron") ? {} : { items:[item],total:1,nextOffset:null,counts:{ inbox:1,all:1,saved:0,archive:0 } };
     if (url.includes("/api/items?")) itemRequests++;
     return new Response(JSON.stringify(data));
   });
