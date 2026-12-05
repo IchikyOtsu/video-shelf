@@ -10,10 +10,8 @@ import { digestEmailConfig, sendDigestEmail } from "@/lib/mail";
 
 export const maxDuration = 60;
 export async function GET(request: Request) {
-  if (
-    !process.env.CRON_SECRET ||
-    request.headers.get("authorization") !== "Bearer " + process.env.CRON_SECRET
-  )
+  const secret = process.env.DIGEST_CRON_SECRET || process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== "Bearer " + secret)
     return new Response("Unauthorized", { status: 401 });
   const database = db;
   if (!database) return new Response("Database unavailable", { status: 503 });

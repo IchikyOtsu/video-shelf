@@ -112,7 +112,15 @@ A blocked session can reach settings. Opening a library link or a content endpoi
 
 Source sync continues at **08:00 UTC**. The default digest is sent after sync. Optionally select a timezone and one delivery time per enabled weekday. Each sync assigns new items to the next future delivery slot. Several syncs assigned to one slot share a single email, with the existing 20-item display limit. Schedule edits affect future batches. “Retenir les emails pendant les pauses” checks the current focus policy before delivery and releases due mail after reopening.
 
-Apply migration **0015** with `npm run db:migrate` before deploying. The added authenticated `/api/cron/digest` job runs every minute and handles mail only. Deployment requires a scheduler that supports this frequency. With an external scheduler, remove only the digest entry from `vercel.json` and call that endpoint with the existing `CRON_SECRET` bearer token. Actual inbox arrival also depends on the mail provider.
+Apply migration **0015** with `npm run db:migrate` before deploying. The only job registered with Vercel Cron is the daily source sync. Default after-sync emails work with that job alone.
+
+**Custom digest delivery on Vercel Hobby.** To send queued emails at the selected minute, including after a focus hold ends:
+
+1. Generate a separate token with `openssl rand -hex 32`. Set it as `DIGEST_CRON_SECRET` in the Vercel project's Production environment and deploy the change.
+2. In an external scheduler such as [cron-job.org](https://cron-job.org/), create a GET request to `https://<your-production-domain>/api/cron/digest` every minute. Add the HTTP header `Authorization: Bearer <DIGEST_CRON_SECRET value>`.
+3. Run the scheduler's test request. HTTP 200 with `{"emailsSent":0}` is normal when nothing is due. A test request can send any currently due emails.
+
+The endpoint checks delivery times and focus settings on each call. If the scheduler pauses, queued emails wait until a later call. Existing callers using `CRON_SECRET` continue working until a dedicated digest secret is set.
 
 ## In-app RSS reader and podcast player
 
