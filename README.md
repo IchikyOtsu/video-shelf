@@ -104,6 +104,16 @@ Before contacting Resend, the exact message and first-attempt timestamp are pers
 Tests use an isolated PostgreSQL-compatible PGlite database and mocked Resend responses; they never send real emails or modify the deployed database.
 
 
+## Focus schedules and delayed digests
+
+Open account settings → **Horaires**. Focus starts disabled. Choose a default access policy, select weekdays together, and add local-time windows or dated exceptions. Overnight windows belong to the day they start. Equal start/end times cover the full day. Dated rules override weekly rules, with blocking winning ties. The preview shows the accessible intervals. A one-hour immediate pause lasts one elapsed hour, including across daylight-saving changes.
+
+A blocked session can reach settings. Opening a library link or a content endpoint checks the account's current schedule. Open library tabs stop playback at a scheduled boundary and refresh the account policy on return to the tab, across same-browser changes, and every 30 seconds. Focus stores rules and pending changes only. Disabling, deleting, changing timezone, shortening the cooldown or widening access takes the previous cooldown (default 60 minutes, configurable from 5 minutes to 7 days). More restrictive edits apply immediately. Settings display the pending change's effective time and allow cancellation.
+
+Source sync continues at **08:00 UTC**. The default digest is sent after sync. Optionally select a timezone and one delivery time per enabled weekday. Each sync assigns new items to the next future delivery slot. Several syncs assigned to one slot share a single email, with the existing 20-item display limit. Schedule edits affect future batches. “Retenir les emails pendant les pauses” checks the current focus policy before delivery and releases due mail after reopening.
+
+Apply migration **0015** with `npm run db:migrate` before deploying. The added authenticated `/api/cron/digest` job runs every minute and handles mail only. Deployment requires a scheduler that supports this frequency. With an external scheduler, remove only the digest entry from `vercel.json` and call that endpoint with the existing `CRON_SECRET` bearer token. Actual inbox arrival also depends on the mail provider.
+
 ## In-app RSS reader and podcast player
 
 Article cards open the existing reading panel. The authenticated `/api/items/[id]/content` endpoint checks source ownership and sanitizes stored publisher HTML with a strict `sanitize-html` allowlist. It preserves paragraphs, headings, lists, links, blockquotes, images and basic tables while removing scripts, arbitrary embeds, forms, unsafe URLs, event handlers, styles and identifiable tracking pixels. Relative URLs resolve against the article URL; images are lazy and send no referrer. Opening an article never changes its read state. Save/read buttons and the original source link remain available in the panel.

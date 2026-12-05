@@ -197,6 +197,7 @@ export function AccountSettings({ onClose, onSignOut }: Props) {
         ) : (
           <div className="settings-body">
             <ThemeSetting />
+            <section><h3>Horaires</h3><a className="outline-button" href="/focus">Configurer les pauses et la livraison du digest</a></section>
             <section className="settings-form"><h3>Exporter mes données</h3><p>Télécharge tes abonnements et tes contenus enregistrés.</p><div className="export-actions"><a className="outline-button" href="/api/export?format=opml">Sources · OPML</a><a className="outline-button" href="/api/export?format=json">Enregistrés · JSON</a><a className="outline-button" href="/api/export?format=csv">Enregistrés · CSV</a></div></section>
             <section>
               <h3>Profil</h3>
@@ -244,7 +245,7 @@ export function AccountSettings({ onClose, onSignOut }: Props) {
                     setNotice(data.enabled ? "Le digest quotidien est activé." : "Le digest quotidien est désactivé.");
                   }
                 }} />
-                <span><b>Digest quotidien</b><small>Un email après l’actualisation automatique, uniquement s’il y a de nouveaux contenus. Aucun email lors d’une actualisation manuelle.</small></span>
+                <span><b>Digest quotidien</b><small>Un email selon ton horaire de livraison, uniquement s’il y a de nouveaux contenus. Aucun email lors d’une actualisation manuelle.</small></span>
               </label>
             </section>
             <section>

@@ -315,3 +315,31 @@ test("one-use password reset cannot be replayed concurrently and never updates a
   assert.deepEqual((await database.query("select password_hash,session_version from users where id=$1",[userA])).rows,[{ password_hash:"new-hash",session_version:1 }]);
   assert.deepEqual((await database.query("select password_hash,session_version from users where id=$1",[userB])).rows,[{ password_hash:"hash",session_version:0 }]);
 });
+
+test("selected days combine multiple syncs into one durable slot and hold delivery through a focus block", async () => {
+  const { defaultFocus, defaultDelivery } = await import("./focus");
+  const tomorrow = new Date(Date.now() + 86400000);
+  const times = Array(7).fill("");
+  times[(tomorrow.getUTCDay()+6)%7] = "16:37";
+  const focus = { active:{...defaultFocus, enabled:true, defaultAllow:false}, pending:null, appliesAt:null };
+  await database.query("insert into schedules(user_id,focus,delivery) values ($1,$2,$3)", [userA,JSON.stringify(focus),JSON.stringify({...defaultDelivery,scheduled:true,hold:true,times})]);
+  for (const id of ["batch-a","batch-b"]) {
+    await store.acquire(id,"token");
+    await store.seed(id,"token");
+    await database.query("insert into cron_run_items(run_id,user_id,source_id,item_id,source_name,title,url,media_type) values ($1,$2,$3,gen_random_uuid(),'Source',$1,'https://test.local','video')",[id,userA,sourceA]);
+    await store.seal(id,"token");
+    await store.release(id,"token");
+  }
+  const rows = await database.query<{ item_count:number; due_at:Date }>("select item_count,due_at from cron_digests");
+  assert.equal(rows.rows.length,1);
+  assert.equal(rows.rows[0].item_count,2);
+  assert.equal(new Date(rows.rows[0].due_at).toISOString(),tomorrow.toISOString().slice(0,10)+"T16:37:00.000Z");
+  assert.equal((await delivery("batch-a",Date.now()+60000)).emailsSent,0);
+  await database.exec("update cron_digests set due_at=now()-interval '1 minute'");
+  assert.equal((await delivery("batch-a",Date.now()+60000)).emailsSent,0);
+  await database.exec("update schedules set focus=null");
+  assert.equal((await delivery("batch-a",Date.now()+60000)).emailsSent,1);
+  assert.match(sends[0].message.text,/batch-a/);
+  assert.match(sends[0].message.text,/batch-b/);
+  assert.equal((await delivery("batch-a",Date.now()+60000)).emailsSent,0);
+});
